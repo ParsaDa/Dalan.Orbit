@@ -15,6 +15,8 @@ Orbit builds this tiny Go program. On start it downloads the official Dalan rele
 | `DALAN_VERSION` | A release tag to pin, for example `v0.7.7` | latest |
 | `DALAN_ADMIN_USER`, `DALAN_ADMIN_PASSWORD` | Panel login, set on every start; both or neither | `admin` / `admin` on the first start only |
 
+A fresh download also runs `x-ui install-engines`, so BackPack and Rakhsh are there for tunnels; this server has no shell to do it by hand. To make it a node of another panel, use **Join a main panel** on the panel's Nodes page (Dalan 0.7.8 or newer).
+
 In the panel, an inbound must use the same port and WebSocket path as its `INBOUNDS` entry.
 
 The first start (no database yet) creates the login `admin` / `admin`; change it in the panel's settings. A later start keeps the password you chose, unless both variables are set, which resets the login to them every time.

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -150,5 +151,13 @@ func TestFirstStartLoginDefaultsToAdminAndASavedPasswordIsKept(t *testing.T) {
 				t.Fatalf("loginToSet = %q, %q, %t; want %q, %q, %t", user, pass, apply, tt.wantUser, tt.wantPass, tt.wantApply)
 			}
 		})
+	}
+}
+
+func TestPanelEnvironmentDropsThePlatformPort(t *testing.T) {
+	got := panelEnv([]string{"PATH=/bin", "PORT=2053", "PORTAL=x", "DALAN_FRONT_PORT=9", "HOME=/root"}, "/data")
+	want := []string{"PATH=/bin", "PORTAL=x", "DALAN_FRONT_PORT=9", "HOME=/root", "XUI_DB_FOLDER=/data", "XUI_LOG_FOLDER=" + filepath.Join("/data", "logs")}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("panelEnv = %v, want %v", got, want)
 	}
 }

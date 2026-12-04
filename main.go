@@ -124,13 +124,33 @@ func loginToSet(user, pass string, fresh bool) (string, string, bool) {
 	return "", "", false
 }
 
-func runPanelSetting(binPath, installDir string, env []string, args ...string) {
-	c := exec.Command(binPath, append([]string{"setting"}, args...)...)
+// panelEnv is the panel's environment: the platform's PORT belongs to the front door here, and left in
+// it would make the panel open a second front door on the same port.
+func panelEnv(parent []string, dataDir string) []string {
+	env := make([]string, 0, len(parent)+2)
+	for _, kv := range parent {
+		if !strings.HasPrefix(kv, "PORT=") {
+			env = append(env, kv)
+		}
+	}
+	return append(env,
+		"XUI_DB_FOLDER="+dataDir,
+		"XUI_LOG_FOLDER="+filepath.Join(dataDir, "logs"),
+	)
+}
+
+// runX runs one x-ui command and reports whether it succeeded.
+func runX(binPath, installDir string, env []string, args ...string) error {
+	c := exec.Command(binPath, args...)
 	c.Dir = installDir
 	c.Env = env
 	c.Stdout = os.Stdout
 	c.Stderr = os.Stderr
-	if err := c.Run(); err != nil {
+	return c.Run()
+}
+
+func runPanelSetting(binPath, installDir string, env []string, args ...string) {
+	if err := runX(binPath, installDir, env, append([]string{"setting"}, args...)...); err != nil {
 		fmt.Println("warning: x-ui setting", strings.Join(args, " "), "failed:", err)
 	}
 }
@@ -147,6 +167,7 @@ func main() {
 	}
 
 	// 1. Download the official Dalan release once (skipped if it is already there).
+	downloaded := false
 	if _, err := os.Stat(binPath); os.IsNotExist(err) {
 		asset, err := assetName(runtime.GOARCH)
 		if err != nil {
@@ -159,6 +180,7 @@ func main() {
 			fmt.Println("download error:", err)
 			os.Exit(1)
 		}
+		downloaded = true
 	}
 
 	// 2. Make the binaries executable.
@@ -174,10 +196,7 @@ func main() {
 	_, dbErr := os.Stat(filepath.Join(dataDir, "x-ui.db"))
 	freshData := os.IsNotExist(dbErr)
 	os.MkdirAll(filepath.Join(dataDir, "logs"), 0o755)
-	env := append(os.Environ(),
-		"XUI_DB_FOLDER="+dataDir,
-		"XUI_LOG_FOLDER="+filepath.Join(dataDir, "logs"),
-	)
+	env := panelEnv(os.Environ(), dataDir)
 
 	// 4. Store the internal port, the secret panel path and, when asked, the login in the panel's own settings.
 	runPanelSetting(binPath, installDir, env, "-port", panelPort)
@@ -188,7 +207,14 @@ func main() {
 		fmt.Println("DALAN_ADMIN_USER and DALAN_ADMIN_PASSWORD must be set together; keeping the current login")
 	}
 
-	// 5. Start the real panel on the internal port.
+	// 5. This server has no shell, so a fresh download gets its tunnel engines installed here.
+	if downloaded {
+		if err := runX(binPath, installDir, env, "install-engines"); err != nil {
+			fmt.Println("warning: x-ui install-engines failed:", err)
+		}
+	}
+
+	// 6. Start the real panel on the internal port.
 	cmd := exec.Command(binPath)
 	cmd.Dir = installDir
 	cmd.Stdout = os.Stdout
@@ -199,7 +225,7 @@ func main() {
 		os.Exit(1)
 	}
 
-	// 6. Start the front door on the public port.
+	// 7. Start the front door on the public port.
 	routes := parseRoutes(getenv("INBOUNDS", defaultInbounds), public)
 	go startProxy(public, routes, panelPath)
 
